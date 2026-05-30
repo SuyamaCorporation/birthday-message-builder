@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>誕生日メッセージ作成 | アプリ工場 #150</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", sans-serif; }
+  .star-on { color: #fbbf24; }
+  .star-off { color: #cbd5e1; }
+</style>
+</head>
+<body class="bg-pink-50 min-h-screen flex flex-col">
+  <header class="bg-gradient-to-br from-pink-500 via-fuchsia-500 to-purple-600 text-white py-10 shadow-lg">
+    <div class="max-w-2xl mx-auto px-4">
+      <h1 class="text-3xl md:text-4xl font-bold flex items-center gap-3">🎂 誕生日メッセージ作成</h1>
+      <p class="mt-2 text-pink-50">相手とトーンを選ぶだけで、心に響くメッセージを自動生成。</p>
+      <div id="loadIndicator" class="mt-3 inline-block bg-white/20 backdrop-blur px-3 py-1 rounded-full text-sm">読み込み中…</div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-2xl mx-auto w-full px-4 py-8 space-y-6">
+    <section class="bg-white rounded-2xl shadow-md p-6">
+      <h2 class="text-lg font-bold text-slate-800 mb-4">✨ 設定</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1">受信者名</label>
+          <input id="recName" type="text" placeholder="例: 田中さん" aria-label="受信者名" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-pink-400 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1">年齢 (任意)</label>
+          <input id="recAge" type="number" min="1" max="120" placeholder="例: 30" aria-label="年齢" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-pink-400 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1">関係</label>
+          <select id="recRel" aria-label="関係" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-pink-400 focus:outline-none">
+            <option value="家族">家族</option>
+            <option value="友人">友人</option>
+            <option value="上司">上司</option>
+            <option value="恋人">恋人</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1">トーン</label>
+          <select id="recTone" aria-label="トーン" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-pink-400 focus:outline-none">
+            <option value="丁寧">丁寧</option>
+            <option value="カジュアル">カジュアル</option>
+            <option value="おもしろい">おもしろい</option>
+          </select>
+        </div>
+      </div>
+      <button id="genBtn" aria-label="メッセージを生成" class="mt-4 w-full bg-gradient-to-r from-pink-500 to-fuchsia-600 hover:from-pink-600 hover:to-fuchsia-700 text-white font-bold px-6 py-3 rounded-xl shadow-md transition">🎉 メッセージを生成</button>
+    </section>
+
+    <section id="resultArea" class="bg-white rounded-2xl shadow-md p-6 hidden">
+      <h2 class="text-lg font-bold text-slate-800 mb-3">📝 生成結果</h2>
+      <div id="messageBox" class="bg-gradient-to-br from-pink-50 to-purple-50 border-l-4 border-pink-400 rounded-lg p-4 text-slate-800 whitespace-pre-line text-base leading-relaxed min-h-[100px]"></div>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button id="regenBtn" aria-label="もう1つ生成" class="bg-fuchsia-500 hover:bg-fuchsia-600 text-white font-bold px-4 py-2 rounded-lg">🔄 もう1つ生成</button>
+        <button id="copyBtn" aria-label="メッセージをコピー" class="bg-slate-700 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-lg">📋 コピー</button>
+        <button id="favBtn" aria-label="お気に入りに追加" class="bg-amber-400 hover:bg-amber-500 text-white font-bold px-4 py-2 rounded-lg">⭐ お気に入り</button>
+      </div>
+      <p id="copyMsg" class="text-sm text-emerald-600 mt-2 hidden">コピーしました！</p>
+    </section>
+
+    <section class="bg-white rounded-2xl shadow-md p-6">
+      <h2 class="text-lg font-bold text-slate-800 mb-3">⭐ お気に入りリスト</h2>
+      <div id="favList" class="space-y-2" aria-live="polite">
+        <p id="favEmpty" class="text-slate-400 text-center py-4">まだお気に入りはありません。</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center text-sm text-slate-500 py-6 border-t border-slate-200">© アプリ工場 #150 — localStorage 完結</footer>
+
+<script>
+const STORAGE_KEY = "app-factory-birthday-message-builder-v1";
+
+// Templates: [relation][tone] = [template1, template2, ...]
+// {name}, {age} placeholders.
+const TEMPLATES = {
+  "家族": {
+    "丁寧": [
+      "{name}、お誕生日おめでとう🎂\nいつも家族を支えてくれてありがとう。{age_clause}これからも健康で笑顔の絶えない一年になりますように。",
+      "{name}、{age_clause}誕生日おめでとう。\n家族の一員として、これからも一緒に楽しい時間を重ねていきたいと思います。",
+      "{name}、誕生日おめでとう🎁\n家族として、いつもそばにいてくれることに感謝しています。素敵な一年を。"
+    ],
+    "カジュアル": [
+      "{name} HAPPY BIRTHDAY🎉\n{age_clause}今年も家族みんなで美味しいもの食べて、たくさん笑おうね！",
+      "{name}、誕生日おめでとう🥳 {age_clause}またドライブ行こうね〜",
+      "{name}、お誕生日おめでとう🎂\n家族でケーキ買ってお祝いしようね！"
+    ],
+    "おもしろい": [
+      "{name}、誕生日おめでとう🎂\n{age_clause}まだまだ若いって自分に言い聞かせるの大事だよ🤣",
+      "{name}、{age_clause}HBD🎉 家族割で寿命延長サービス、無償提供します。",
+      "{name}、誕生日おめでとう🎁 もう1年経ったの…？タイムマシン疑惑🛸"
+    ]
+  },
+  "友人": {
+    "丁寧": [
+      "{name}さん、お誕生日おめでとうございます🎂\n{age_clause}いつも素敵な時間をありがとう。今後ともよろしくお願いします。",
+      "{name}さん、{age_clause}誕生日おめでとうございます。\nこの一年が、{name}さんにとって実り多きものでありますように。"
+    ],
+    "カジュアル": [
+      "{name}！誕生日おめでとう🎉🎂\n{age_clause}今年もたくさん遊ぼうね！乾杯🍻",
+      "{name} HBD🎁 {age_clause}また飲みに行こ〜！",
+      "{name}、誕生日おめでとう🥳 今年もよろしくね！"
+    ],
+    "おもしろい": [
+      "{name}、誕生日おめでとう🎂\n{age_clause}人生はクリアじゃなくて続編リリースって考えるとマシだよ🎮",
+      "{name}、{age_clause}HBD🎉 また1つレベルアップ完了！次の必殺技は何習得？🥋",
+      "{name}、誕生日おめでとう🎁 シワは経験値だから自慢していこう✨"
+    ]
+  },
+  "上司": {
+    "丁寧": [
+      "{name}様、お誕生日心よりお祝い申し上げます🎂\n{age_clause}日頃のご指導に感謝申し上げます。今後も{name}様のご健康とご活躍をお祈りしております。",
+      "{name}様、お誕生日おめでとうございます。\n{age_clause}いつも温かいご指導をいただき、誠にありがとうございます。素晴らしい一年となりますように。",
+      "{name}様、お誕生日おめでとうございます🎁\nご多忙の中でもチームを牽引してくださる{name}様に、心より感謝いたします。"
+    ],
+    "カジュアル": [
+      "{name}さん、お誕生日おめでとうございます🎂\nいつもお世話になっております。素敵な一年になりますように！",
+      "{name}さん、HBD🎉 {age_clause}今後ともよろしくお願いします！"
+    ],
+    "おもしろい": [
+      "{name}さん、お誕生日おめでとうございます🎂\n{age_clause}今日だけは仕事を忘れて、ケーキを召し上がってください🍰",
+      "{name}さん、HBD🎁 部下一同、ますますのご活躍と適度な業務量を祈念しております🙏"
+    ]
+  },
+  "恋人": {
+    "丁寧": [
+      "{name}、お誕生日おめでとう🎂\n{age_clause}あなたと過ごす毎日が、私の宝物です。これからも一緒に歳を重ねていけますように。",
+      "{name}、誕生日おめでとう💐\n{age_clause}いつも私のそばにいてくれてありがとう。あなたの一年が幸せで満たされますように。"
+    ],
+    "カジュアル": [
+      "{name}、HAPPY BIRTHDAY🎉💕\n{age_clause}今夜は美味しいもの食べに行こうね！愛してる🥰",
+      "{name}、誕生日おめでとう🎁 大好きだよ💖 {age_clause}これからもよろしくね！",
+      "{name}、HBD🎂 一緒にいられて毎日楽しい！今年もたくさんデートしようね💕"
+    ],
+    "おもしろい": [
+      "{name}、誕生日おめでとう🎂\n{age_clause}年取ってもイケてる(かわいい)君が大好きです🥹 永久保存版💎",
+      "{name}、HBD💖 {age_clause}今日のプレゼントは…私です🎁 (受取拒否不可)",
+      "{name}、誕生日おめでとう🎉 今年もメインヒロイン/ヒーローは君🎬"
+    ]
+  }
+};
+
+let lastIndex = -1;
+let currentMsg = "";
+let favs = [];
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      favs = s.favs || [];
+      if (s.last) {
+        document.getElementById("recName").value = s.last.name || "";
+        document.getElementById("recAge").value = s.last.age || "";
+        document.getElementById("recRel").value = s.last.rel || "家族";
+        document.getElementById("recTone").value = s.last.tone || "丁寧";
+      }
+      document.getElementById("loadIndicator").textContent = `保存済データを表示中 (お気に入り${favs.length}件)`;
+    } else {
+      document.getElementById("loadIndicator").textContent = "新規スタート";
+    }
+  } catch(e) { favs = []; }
+  renderFavs();
+}
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    favs,
+    last: {
+      name: document.getElementById("recName").value,
+      age: document.getElementById("recAge").value,
+      rel: document.getElementById("recRel").value,
+      tone: document.getElementById("recTone").value
+    }
+  }));
+}
+
+function buildAgeClause(age) {
+  if (!age) return "";
+  const n = parseInt(age, 10);
+  if (!n) return "";
+  return `${n}歳の節目、`;
+}
+
+function generate() {
+  const name = document.getElementById("recName").value.trim() || "あなた";
+  const age = document.getElementById("recAge").value;
+  const rel = document.getElementById("recRel").value;
+  const tone = document.getElementById("recTone").value;
+  const ageClause = buildAgeClause(age);
+  const pool = (TEMPLATES[rel] && TEMPLATES[rel][tone]) || [];
+  if (!pool.length) { alert("テンプレートが見つかりません"); return; }
+  let idx;
+  if (pool.length === 1) idx = 0;
+  else {
+    do { idx = Math.floor(Math.random() * pool.length); } while (idx === lastIndex);
+  }
+  lastIndex = idx;
+  currentMsg = pool[idx].replace(/\{name\}/g, name).replace(/\{age_clause\}/g, ageClause);
+  document.getElementById("messageBox").textContent = currentMsg;
+  document.getElementById("resultArea").classList.remove("hidden");
+  document.getElementById("copyMsg").classList.add("hidden");
+  save();
+}
+
+function renderFavs() {
+  const list = document.getElementById("favList");
+  const empty = document.getElementById("favEmpty");
+  list.innerHTML = "";
+  if (favs.length === 0) { list.appendChild(empty); return; }
+  favs.slice().reverse().forEach((f, i) => {
+    const idx = favs.length - 1 - i;
+    const card = document.createElement("div");
+    card.className = "bg-amber-50 border-l-4 border-amber-400 rounded-lg p-3";
+    card.innerHTML = `
+      <p class="text-xs text-slate-500 mb-1">${escapeHtml(f.meta)} ・ ${f.saved}</p>
+      <p class="text-slate-800 whitespace-pre-line text-sm">${escapeHtml(f.msg)}</p>
+      <div class="mt-2 flex gap-2">
+        <button data-copy="${idx}" class="text-xs bg-slate-700 hover:bg-slate-800 text-white px-3 py-1 rounded">📋 コピー</button>
+        <button data-rem="${idx}" class="text-xs bg-red-400 hover:bg-red-500 text-white px-3 py-1 rounded">✕ 削除</button>
+      </div>
+    `;
+    list.appendChild(card);
+  });
+}
+
+function escapeHtml(s) { return String(s||"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(()=>{
+      document.getElementById("copyMsg").classList.remove("hidden");
+      setTimeout(()=>document.getElementById("copyMsg").classList.add("hidden"), 1500);
+    });
+  } else {
+    const ta = document.createElement("textarea"); ta.value = text;
+    document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+    document.getElementById("copyMsg").classList.remove("hidden");
+    setTimeout(()=>document.getElementById("copyMsg").classList.add("hidden"), 1500);
+  }
+}
+
+document.getElementById("genBtn").addEventListener("click", generate);
+document.getElementById("regenBtn").addEventListener("click", generate);
+document.getElementById("copyBtn").addEventListener("click", () => copyText(currentMsg));
+document.getElementById("favBtn").addEventListener("click", () => {
+  if (!currentMsg) return;
+  const rel = document.getElementById("recRel").value;
+  const tone = document.getElementById("recTone").value;
+  const name = document.getElementById("recName").value.trim() || "(名なし)";
+  favs.push({
+    msg: currentMsg,
+    meta: `${name}・${rel}・${tone}`,
+    saved: new Date().toISOString().slice(0,10)
+  });
+  save(); renderFavs();
+});
+document.getElementById("favList").addEventListener("click", (e) => {
+  const c = e.target.getAttribute("data-copy");
+  const r = e.target.getAttribute("data-rem");
+  if (c !== null) copyText(favs[parseInt(c,10)].msg);
+  if (r !== null) {
+    if (confirm("お気に入りから削除しますか？")) {
+      favs.splice(parseInt(r,10), 1); save(); renderFavs();
+    }
+  }
+});
+
+load();
+</script>
+</body>
+</html>
